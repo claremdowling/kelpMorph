@@ -28,15 +28,14 @@ ln -s /data/rufus/pinsky_lab/Mpyr/kelp_longread/basecalled/08_05_25_R1041_LIG_KE
 ln -s /data/rufus/pinsky_lab/Mpyr/kelp_longread/basecalled/08_05_25_R1041_LIG_KELP_MultiD_SWCV53_drd1.0.0_supv5.2.0.bam /home/cmdowlin/kelpMorph/Data/Raw/SWCpyr053.bam
 
 
-
-
-
 ```
 
 
 #### Assess and initial QC sequencing data with NanoPlot
 Install [Nanoplot](https://github.com/wdecoster/NanoPlot) in conda environment
 conda creates a 'bubble' to run nanoplot within 
+
+ Nanoplot
 ```{bash, eval = FALSE}
 
 #!/bin/bash
@@ -72,7 +71,7 @@ echo "Done with ${SAMPLE}"
 
 
 
-Run Nanoplot
+Wrapper Nanoplot
 ```{bash, eval = FALSE}
 # copy code to a script in your github repository called run_nanoplot.sbatch
 
@@ -253,10 +252,90 @@ echo "Done with ${SAMPLE}"
 # END SCRIPT
 ```
 
-VERSION 2 OF EXECUTABLE: filter_align.sbatch
+VERSION 2 OF WRAPPER: wrapper-filter.sh
+```{bash, eval = FALSE}
+
+#!/bin/bash
+
+# wrapper-filter_align.sh
+# This script starts an array job to filter ONT reads and visualize results
+# Last updated 9/28/2026 by CM Dowling
+
+# define high level variables
+date=$(date +%m%d%Y)
+echo running on $date 
+jobname=filter
+
+#define dirs:
+homedir="/home/cmdowlin/kelpMorph" # home directory for project
+#scratchdir="/hb/scratch/miclark/kelpMorphMIC" # name of directory to use for temporary files during filtering and alignment
+### 
+
+indir="${homedir}/Data/Raw" # name of directory with unaligned bam files
+logfilesdir="${homedir}/Logs/filter" #name of directory to create and then write log files to
+outdir="${homedir}/Data/Filtering" # name of directory where alignments can live 
+
+#check if directories have been created; if not, make 
+if [ ! -d $logfilesdir ]; then mkdir $logfilesdir; fi
+if [ ! -d $outdir ]; then mkdir $outdir; fi
+
+# make array key
+# this file should be a list of sample names
+# e.g., 
+# ind1	ind2    ind3    ind4
+array_key="${homedir}/Scripts/filter_align_key.txt"
+
+# find list of files with .bam extention in the input directory, remove the extention and file path, and write a list of sample names to the array key
+SAMPLE_LIST=()
+while IFS= read -r line; do
+    SAMPLE_LIST+=("$line")
+done < <(find "${indir}" -maxdepth 1 -name "*.bam" | xargs -n1 basename | sed 's/\.bam$//' | sort)
+printf '%s\n' "${SAMPLE_LIST[@]}" > $array_key
+
+echo "Found ${#SAMPLE_LIST[@]} samples"
+
+# define slurm job details
+cpus=4 #number of CPUs to request/use per dataset
+totalmem=50G #amount of RAM to request/use per CPU CHANGE
+array_no=$(cat $array_key | wc -l) # number of array jobs to run 
+
+# define executable
+executable=${homedir}/Scripts/filter.sbatch #script to run 
+
+#make fitler.sbatch with code below
+#make wrapper.fitler.sh
+
+
+#---------------------------------------------------------
+
+#submit job to cluster
+sbatch --job-name=$jobname \
+	--array=1-$array_no%2 \
+	--export=ARRAY_KEY=$array_key,CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir,SCRATCHDIR=$scratchdir,REFERENCE=$reference \
+	--cpus-per-task=$cpus \
+	--mem=$totalmem \
+	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
+	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
+	--time=24:00:00 \
+    --partition=lab-mpinsky \
+    --qos=pi-mpinsky \
+    --account=pi-mpinsky \
+	$executable
+		
+echo submitted $array_no jobs to filter and align bams in $indir
+
+echo ----------------------------------------------------------------------------------------
+echo My executable is $executable
+
+```
+
+
+VERSION 2 OF EXECUTABLE: filter.sbatch
 ```{bash, eval = FALSE}
 #Clare Dowling 7/8/26 
 #Now to see if I can run Filtlong also and slot it in after chopper and before minimap. This si a mix of new script and the script above trying to integrate it.
+
+#!/bin/bash
 
 #open conda
 module load miniconda3
@@ -268,7 +347,7 @@ module load miniconda3
 #conda install bioconda::pbmm2
 
 #activate
-conda activate filtlong
+#conda activate filtlong (bc its nto actually in environment its in)
 conda activate chopper
 
 # read array key and set variables
@@ -277,10 +356,34 @@ BAM="${INDIR}/${SAMPLE}.bam"
 
 # this following command converts input bams to fastq, filters then with chopper using a 
 # length cut-off of >1000bp and mean quality scores >Q10, filters again with filtlong, and then aligns the filtered reads to the reference genome with minimap2
-samtools fastq ${BAM} | chopper -l 1000 -q 10 | \ filtlong --min_length 1000 
---keep_percent 90 --target_bases 500000000 input.fastq.gz | gzip > output.fastq.gz | \
-  minimap2 -ax map-ont --MD -t ${CPUS} ${REFERENCE} - | \
-  samtools sort -o ${OUTDIR}/${SAMPLE}_aligned.bam
+samtools fastq ${BAM} | chopper -l 1000 -q 10 | \
+filtlong --min_length 1000 --keep_percent 90 --target_bases 500000000 | \
+gzip > ${SAMPLE}_FILTERED.fastq.gz 
+
+############# run_nanoplot.sbatch  ###################
+# Run nanoplot on filtered unaligned ONT fatq to generate quality assessment plots
+
+# load required modules 
+module load miniconda3
+
+# activate conda environemnt 
+conda activate nanoplot
+
+# read array key and set variables
+SAMPLEDIR="${OUTDIR}/${SAMPLE}"
+
+if [ ! -d $SAMPLEDIR ]; then mkdir $SAMPLEDIR; fi
+
+# run NanoPlot
+NanoPlot -t ${CPUS} --fastq ${SAMPLE}_FILTERED.fastq.gz --plots dot -o ${SAMPLEDIR}
+
+echo "Done with ${SAMPLE}"
+
+# ADD ``` IF DONE HERE, OR: run the follwoing if you want subsequent alignment:
+
+#alignment 
+minimap2 -ax map-ont --MD -t ${CPUS} ${REFERENCE} - | \
+samtools sort -o ${OUTDIR}/${SAMPLE}_aligned.bam
 
 # index bam file
 samtools index -@ ${CPUS} ${OUTDIR}/${SAMPLE}_aligned.bam
