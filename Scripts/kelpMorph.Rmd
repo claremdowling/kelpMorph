@@ -336,9 +336,20 @@ VERSION 2 OF EXECUTABLE: filter.sbatch
 #Now to see if I can run Filtlong also and slot it in after chopper and before minimap. This si a mix of new script and the script above trying to integrate it.
 
 #!/bin/bash
+set -euo pipefail
 
 #open conda
 module load miniconda3
+eval "$(conda shell.bash hook)"
+
+#telling it to look in the conda shell, then to look in my 'filtering' conda env which includes all teh relevant programs
+#'fFiltering' environment contains Chopper, Filtlong, Samtools, and Minimap2
+conda activate filtering
+
+command -v samtools
+command -v chopper
+command -v filtlong
+#command -v minimap2 (when aligning afterwards)
 
 #create filtlong environment (just the first time)
 #conda create -y -n filtlong
@@ -348,17 +359,51 @@ module load miniconda3
 
 #activate
 #conda activate filtlong (bc its nto actually in environment its in)
-conda activate chopper
 
 # read array key and set variables
 SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" $ARRAY_KEY)
 BAM="${INDIR}/${SAMPLE}.bam"
 
-# this following command converts input bams to fastq, filters then with chopper using a 
+
+# Define output locations
+FILTERED="${OUTDIR}/${SAMPLE}_FILTERED.fastq.gz"
+SAMPLEDIR="${OUTDIR}/${SAMPLE}"
+
+mkdir -p "$OUTDIR" "$SAMPLEDIR"
+
+echo "SAMPLE=[$SAMPLE]"
+echo "BAM=[$BAM]"
+echo "FILTERED=[$FILTERED]"
+echo "SAMPLEDIR=[$SAMPLEDIR]"
+echo "CPUS=[$CPUS]"
+
+# Confirm that the input BAM exists
+if [ ! -s "$BAM" ]; then
+    echo "ERROR: input BAM does not exist or is empty:" >&2
+    echo "$BAM" >&2
+    exit 1
+fi
+
+# Convert BAM to FASTQ, then filter with Chopper and Filtlong
 # length cut-off of >1000bp and mean quality scores >Q10, filters again with filtlong, and then aligns the filtered reads to the reference genome with minimap2
-samtools fastq ${BAM} | chopper -l 1000 -q 10 | \
-filtlong --min_length 1000 --keep_percent 90 --target_bases 500000000 | \
-gzip > ${SAMPLE}_FILTERED.fastq.gz 
+samtools fastq "$BAM" |
+    chopper -l 1000 -q 10 |
+    filtlong \
+        --min_length 1000 \
+        --keep_percent 90 \
+        --target_bases 500000000 |
+    gzip > "$FILTERED"
+    
+
+# Confirm that the filtered FASTQ exists and is valid
+if [ ! -s "$FILTERED" ]; then
+    echo "ERROR: filtered FASTQ does not exist or is empty:" >&2
+    echo "$FILTERED" >&2
+    exit 1
+fi
+
+ls -lh "$FILTERED"
+gzip -t "$FILTERED"
 
 ############# run_nanoplot.sbatch  ###################
 # Run nanoplot on filtered unaligned ONT fatq to generate quality assessment plots
@@ -366,20 +411,25 @@ gzip > ${SAMPLE}_FILTERED.fastq.gz
 # load required modules 
 module load miniconda3
 
-# activate conda environemnt 
+# Activate NanoPlot environment
 conda activate nanoplot
 
-# read array key and set variables
-SAMPLEDIR="${OUTDIR}/${SAMPLE}"
+echo "NanoPlot executable:"
+type -a NanoPlot
 
-if [ ! -d $SAMPLEDIR ]; then mkdir $SAMPLEDIR; fi
+echo "NanoPlot version:"
+NanoPlot --version
 
-# run NanoPlot
-NanoPlot -t ${CPUS} --fastq ${SAMPLE}_FILTERED.fastq.gz --plots dot -o ${SAMPLEDIR}
+# Run NanoPlot once, using the same FILTERED path created above
+NanoPlot \
+    --fastq "$FILTERED" \
+    --threads "$CPUS" \
+    --plots dot \
+    --outdir "$SAMPLEDIR"
 
 echo "Done with ${SAMPLE}"
 
-# ADD ``` IF DONE HERE, OR: run the follwoing if you want subsequent alignment:
+# IF DONE HERE, OR: run the follwoing if you want subsequent alignment:
 
 #alignment 
 minimap2 -ax map-ont --MD -t ${CPUS} ${REFERENCE} - | \
