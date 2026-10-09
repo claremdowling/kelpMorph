@@ -296,7 +296,7 @@ echo "Found ${#SAMPLE_LIST[@]} samples"
 
 # define slurm job details
 cpus=4 #number of CPUs to request/use per dataset
-totalmem=50G #amount of RAM to request/use per CPU CHANGE
+totalmem=150G #amount of RAM to request/use per CPU CHANGE
 array_no=$(cat $array_key | wc -l) # number of array jobs to run 
 
 # define executable
@@ -367,11 +367,12 @@ BAM="${INDIR}/${SAMPLE}.bam"
 
 # Define output locations
 FILTERED="${OUTDIR}/${SAMPLE}_FILTERED.fastq.gz"
+FILTERED2="${OUTDIR}/${SAMPLE}_FILTERED2.fastq.gz"
 SAMPLEDIR="${OUTDIR}/${SAMPLE}"
 
 mkdir -p "$OUTDIR" "$SAMPLEDIR"
 
-echo "SAMPLE=[$SAMPLE]"
+echo "SAMPLE=[${SAMPLE}_FILTERED.fastq.gz]"
 echo "BAM=[$BAM]"
 echo "FILTERED=[$FILTERED]"
 echo "SAMPLEDIR=[$SAMPLEDIR]"
@@ -388,22 +389,19 @@ fi
 # length cut-off of >1000bp and mean quality scores >Q10, filters again with filtlong, and then aligns the filtered reads to the reference genome with minimap2
 samtools fastq "$BAM" |
     chopper -l 1000 -q 10 |
-    filtlong \
-        --min_length 1000 \
-        --keep_percent 90 \
-        --target_bases 500000000 |
-    gzip > "$FILTERED"
-    
+    gzip > "${OUTDIR}/${SAMPLE}_FILTERED.fastq.gz"
 
-# Confirm that the filtered FASTQ exists and is valid
-if [ ! -s "$FILTERED" ]; then
-    echo "ERROR: filtered FASTQ does not exist or is empty:" >&2
-    echo "$FILTERED" >&2
+filtlong --min_length 1000 --keep_percent 90 --target_bases 500000000 "${OUTDIR}/${SAMPLE}_FILTERED.fastq.gz" | gzip > "${OUTDIR}/${SAMPLE}_FILTERED2.fastq.gz"
+
+
+# Confirm that the filtered2 FASTQ exists and is valid
+if [ ! -s "$FILTERED2" ]; then
+    echo "ERROR: Filtlong FASTQ does not exist or is empty:" >&2
+    echo "$FILTERED2" >&2
     exit 1
 fi
 
-ls -lh "$FILTERED"
-gzip -t "$FILTERED"
+gzip -t "$FILTERED2"
 
 ############# run_nanoplot.sbatch  ###################
 # Run nanoplot on filtered unaligned ONT fatq to generate quality assessment plots
@@ -422,7 +420,7 @@ NanoPlot --version
 
 # Run NanoPlot once, using the same FILTERED path created above
 NanoPlot \
-    --fastq "$FILTERED" \
+    --fastq "$FILTERED2" \
     --threads "$CPUS" \
     --plots dot \
     --outdir "$SAMPLEDIR"
