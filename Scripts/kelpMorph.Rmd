@@ -35,43 +35,8 @@ ln -s /data/rufus/pinsky_lab/Mpyr/kelp_longread/basecalled/08_05_25_R1041_LIG_KE
 Install [Nanoplot](https://github.com/wdecoster/NanoPlot) in conda environment
 conda creates a 'bubble' to run nanoplot within 
 
- Nanoplot
-```{bash, eval = FALSE}
 
-#!/bin/bash
-
-############# run_nanoplot.sbatch  ###################
-# Run nanoplot on unaligned ONT bams to generate quality assessment plots
-
-# load required modules 
-module load miniconda3
-
-# activate conda environemnt 
-conda activate nanoplot
-
-# read array key and set variables
-SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" $ARRAY_KEY)
-BAM="${INDIR}/${SAMPLE}.bam"
-SAMPLEDIR="${OUTDIR}/${SAMPLE}"
-
-if [ ! -d $SAMPLEDIR ]; then mkdir $SAMPLEDIR; fi
-
-# run NanoPlot
-NanoPlot -t ${CPUS} --ubam ${BAM} --plots dot -o ${SAMPLEDIR}
-
-echo "Done with ${SAMPLE}"
-
-# END SCRIPT
-
-
-
-```
-
-
-
-
-
-Wrapper Nanoplot
+Wrapper for Nanoplot (wrapper-run_nanoplot.sh)
 ```{bash, eval = FALSE}
 # copy code to a script in your github repository called run_nanoplot.sbatch
 
@@ -142,117 +107,41 @@ echo My executable is $executable
 
 ```
 
-submitted-- job 178550 !
-check on job by: squeue -u cmdowlin
-
-
-WRAPPER: wrapper-filter_align.sh
+Executable Nanoplot (run_nanoplot.sbatch)
 ```{bash, eval = FALSE}
 
 #!/bin/bash
 
-# wrapper-filter_align.sh
-# This script starts an array job to filter and align ONT reads in unaligned bam files
-# Last updated 03/11/2026 by MI Clark
-
-# define high level variables
-date=$(date +%m%d%Y)
-echo running on $date 
-jobname=filter_align
-
-#define dirs:
-homedir="/home/cmdowlin/kelpMorph" # home directory for project
-#scratchdir="/hb/scratch/miclark/kelpMorphMIC" # name of directory to use for temporary files during filtering and alignment
-### 
-
-indir="${homedir}/Data/Raw" # name of directory with unaligned bam files
-logfilesdir="${homedir}/Logs/filter_align" #name of directory to create and then write log files to
-outdir="${homedir}/Data/Alignments" # name of directory where alignments can live 
-
-#check if directories have been created; if not, make 
-if [ ! -d $logfilesdir ]; then mkdir $logfilesdir; fi
-if [ ! -d $outdir ]; then mkdir $outdir; fi
-
-# make array key
-# this file should be a list of sample names
-# e.g., 
-# ind1	ind2    ind3    ind4
-array_key="${homedir}/Scripts/filter_align_key.txt"
-
-# find list of files with .bam extention in the input directory, remove the extention and file path, and write a list of sample names to the array key
-SAMPLE_LIST=()
-while IFS= read -r line; do
-    SAMPLE_LIST+=("$line")
-done < <(find "${indir}" -maxdepth 1 -name "*.bam" | xargs -n1 basename | sed 's/\.bam$//' | sort)
-printf '%s\n' "${SAMPLE_LIST[@]}" > $array_key
-
-echo "Found ${#SAMPLE_LIST[@]} samples"
-
-# define slurm job details
-cpus=8 #number of CPUs to request/use per dataset
-totalmem=120G #amount of RAM to request/use per CPU CHANGE
-array_no=$(cat $array_key | wc -l) # number of array jobs to run 
-
-# define executable and reference genome 
-executable=${homedir}/Scripts/filter_align.sbatch #script to run 
-reference=${homedir}/Data/Reference/MpyrReferenceGenome1.fasta # reference genome to align to
-
-#---------------------------------------------------------
-
-#submit job to cluster
-sbatch --job-name=$jobname \
-	--array=1-$array_no%2 \
-	--export=ARRAY_KEY=$array_key,CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir,SCRATCHDIR=$scratchdir,REFERENCE=$reference \
-	--cpus-per-task=$cpus \
-	--mem=$totalmem \
-	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
-	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
-	--time=24:00:00 \
-    --partition=lab-mpinsky \
-    --qos=pi-mpinsky \
-    --account=pi-mpinsky \
-	$executable
-		
-echo submitted $array_no jobs to filter and align bams in $indir
-
-echo ----------------------------------------------------------------------------------------
-echo My executable is $executable
-
-```
-
-EXECUTABLE: filter_align.sbatch
-```{bash, eval = FALSE}
-#!/bin/bash
-
-############# filter_align.sbatch  ###################
-# Filter and align ONT bams with chopper and minimap2
-# Last updated 03/12/2026 by MI Clark
+############# run_nanoplot.sbatch  ###################
+# Run nanoplot on unaligned ONT bams to generate quality assessment plots
 
 # load required modules 
 module load miniconda3
 
 # activate conda environemnt 
-conda activate chopper
+conda activate nanoplot
 
 # read array key and set variables
 SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" $ARRAY_KEY)
 BAM="${INDIR}/${SAMPLE}.bam"
+SAMPLEDIR="${OUTDIR}/${SAMPLE}"
 
-# this following command converts input bams to fastq, filters then with chopper using a 
-# length cut-off of >1000bp and mean quality scores >Q10, and then aligns the filtered reads to the reference genome with minimap2
-samtools fastq ${BAM} | chopper -l 1000 -q 10 | \
-  minimap2 -ax map-ont --MD -t ${CPUS} ${REFERENCE} - | \
-  samtools sort -o ${OUTDIR}/${SAMPLE}_aligned.bam
+if [ ! -d $SAMPLEDIR ]; then mkdir $SAMPLEDIR; fi
 
-# index bam file
-samtools index -@ ${CPUS} ${OUTDIR}/${SAMPLE}_aligned.bam
+# run NanoPlot
+NanoPlot -t ${CPUS} --ubam ${BAM} --plots dot -o ${SAMPLEDIR}
 
 echo "Done with ${SAMPLE}"
 
 # END SCRIPT
+
+
+
 ```
 
-VERSION 2 OF WRAPPER: wrapper-filter.sh
+
+###FILTER ONT READS
+Wrapper for Filter (wrapper-filter.sh)
 ```{bash, eval = FALSE}
 
 #!/bin/bash
@@ -330,7 +219,7 @@ echo My executable is $executable
 ```
 
 
-VERSION 2 OF EXECUTABLE: filter.sbatch
+Executable Filter (filter.sbatch)
 ```{bash, eval = FALSE}
 #Clare Dowling 7/8/26 
 #Now to see if I can run Filtlong also and slot it in after chopper and before minimap. This si a mix of new script and the script above trying to integrate it.
@@ -447,7 +336,7 @@ echo "Done with ${SAMPLE}"
 
 #### Assess alignment quality with Qualimap 
 
-Install qualimap in conda environment
+First install qualimap in conda environment
 ```{bash, eval = FALSE}
 # load conda module
 module load miniconda3
@@ -466,28 +355,8 @@ conda deactivate
 
 ```
 
-#### Assess alignment quality with Qualimap 
 
-Install qualimap in conda environment
-```{bash, eval = FALSE}
-# load conda module
-module load miniconda3
-
-# create a new conda environment to install qualimap
-conda create -n qualimap -c bioconda -c conda-forge qualimap
-
-# activate conda environment
-conda activate qualimap
-
-# verify installation
-qualimap --help
-
-# deactivate conda environment
-conda deactivate
-
-```
-
-WRAPPER: wrapper-run_qualimap.sh
+Wrapper for Qualimap (wrapper-run_qualimap.sh)
 ```{bash, eval = FALSE}
 #!/bin/bash
 
@@ -559,7 +428,7 @@ echo My executable is $executable
 
 ```
 
-EXECUTABLE: run_qualimap.sbatch
+Executable Qualimap (run_qualimap.sbatch)
 ```{bash, eval = FALSE}
 
 #!/bin/bash
@@ -602,16 +471,11 @@ echo "Done with ${SAMPLE}"
 
 #### Call SVs with sniffles2
 
-#### Call SVs with sniffles2
-
 We will call SVs with sniffles2. Sniffles2 is not good at calling SVs in repetitive regions of the genome, and will sometimes split large variants into smaller false positives in repetitive regions.
 To avoid this, we will provide Sniffles2 with a tandem-repeat mask for the reference genome. A tandem repeat is a sequence of DNA that is repeated multiple times in a row. 
 We will use Tandem Repeats Finder (TRF) to identify tandem repeats in the reference genome, and then use the output to create a mask for Sniffles2.
 
 ```{bash, eval = FALSE}
-
-#SLURm script
-
 
 #!/bin/bash
 #SBATCH --job-name=tandemrepeats
@@ -784,6 +648,333 @@ conda activate sniffles2plot
 python3 -m sniffles2_plot -i /home/cmdowlin/kelpMorph/Data/SVs/kelpMorph_filtered_SVs.vcf.gz -o /home/cmdowlin/kelpMorph/Data/SVs
 
 ```
+
+
+
+
+
+
+
+
+
+
+
+Genome Assembly Pipeline: 
+samtools to bam>fastq
+Dorado (containing Herro)
+KMC to count k-mers
+Genomescope
+HiFi ASM-ONT
+panagram
+MurcuryFK, QUAST
+RagTag
+Minigraph cactus
+
+
+samtools bam > fastq, then re-indexing and checking for success
+```{bash, eval = FALSE}
+
+#!/bin/bash
+#SBATCH --job-name=$jobname
+#SBATCH --cpus-per-task=3
+#SBATCH --mem-per-cpu=4G
+#SBATCH --output=/home/cmdowlin/kelpMorph/Logs/samtools_index/samtoolsindex_121226_%A-%a.out
+#SBATCH --error=/home/cmdowlin/kelpMorph/Logs/samtools_index/samtoolsindex_121226_%A-%a.err
+#SBATCH --time=168:00:00
+#SBATCH --partition=lab-mpinsky
+#SBATCH --qos=pi-mpinsky
+#SBATCH --account=pi-mpinsky
+
+#load in samtools
+module load samtools     
+
+#convert .bam into .fastq
+samtools fastq /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.bam > /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq
+
+#see if samtools could index the file (see if theres something wrong w fastq file it made) for troubleshooting
+samtools fqidx /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq
+
+echo "Done."
+
+```
+
+
+Dorado (which runs Herro) (Last updated by Clare 11/5/26)
+Programs for read error correction
+
+dorado1 wrapper
+```{bash, eval = FALSE}
+#!/bin/bash
+
+# wrapper-run_dorado1.sh 
+
+date=$(date +%m%d%Y)
+echo running on $date 
+jobname=dorado1
+
+#define dirs:
+### CHANGE WHEN RUNNING IN NEW DIRECTORY ### 
+homedir="/home/cmdowlin/kelpMorph" # home directory for project
+### 
+
+indir="${homedir}/Data/Raw/SWCinteg001.bam" 
+outdir="${homedir}/Data/Dorado/"
+logfilesdir="${homedir}/Logs/dorado1" #name of directory to create and then write log files to
+
+#check if directories have been created; if not, make 
+if [ ! -d $logfilesdir ]; then mkdir $logfilesdir; fi
+if [ ! -d $outdir ]; then mkdir $outdir; fi
+
+# define slurm job details
+cpus=15 #number of CPUs to request/use per dataset
+ram_per_cpu=100G #amount of RAM to request/use per CPU CHANGE
+
+# define executable a
+executable=${homedir}/Scripts/run_dorado1.sbatch #script to run 
+
+#---------------------------------------------------------
+
+#submit job to cluster
+sbatch --job-name=$jobname \
+	--export=CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir \
+	--cpus-per-task=$cpus \
+	--mem-per-cpu=$ram_per_cpu \
+	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
+	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
+	--time=24:00:00 \
+  --partition=lab-mpinsky \
+  --qos=pi-mpinsky \
+  --account=pi-mpinsky \
+	$executable
+		
+
+
+echo ----------------------------------------------------------------------------------------
+echo My executable is $executable		
+
+
+```
+
+
+
+
+
+
+dorado1 execuatble
+run_dorado1.sbatch
+```{bash, eval = FALSE}
+
+#setting up it to be interactive for 1st test
+salloc --time=24:00:00 --mem=150Gb --ntasks=1 --cpus-per-task=15 --partition=lab-mpinsky \
+        --qos=pi-mpinsky \
+        --account=pi-mpinsky
+        
+
+
+#load dorado
+module load dorado/0.9.1
+
+#correct reads
+dorado correct /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq --to-paf > /home/cmdowlin/kelpMorph/Data/Dorado/overlaps_SWCinteg001.paf
+
+echo "Done."
+```
+
+dorado2 execuatble
+```{bash, eval = FALSE}
+
+#setting up it to be interactive for 1st test
+salloc --time=24:00:00 --mem=100Gb --ntasks=1 --cpus-per-task=2 --partition=elkhorn-gpu \
+        --qos=elkhorn-gpu \
+        --account=elkhorn-gpu \
+        --gres=gpu:1
+
+
+#load dorado
+module load dorado/0.9.1
+
+#correct reads
+dorado correct /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq --from-paf /home/cmdowlin/kelpMorph/Data/Dorado/overlaps_SWCinteg001.paf > /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta
+
+
+```
+
+
+
+dorado combined warpper and executable
+```{bash, eval = FALSE}
+
+
+
+
+#submit job to cluster
+sbatch --job-name=$jobname \
+	--export=CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir \
+	--cpus-per-task=$cpus \
+	--mem-per-cpu=$ram_per_cpu \
+	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
+	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
+	--time=168:00:00 \
+  --partition=elkhorn-gpu \
+  --qos=elkhorn-gpu \
+  --account=elkhorn-gpu \
+  --gres=gpu:1
+	$executable
+
+
+
+
+
+
+```
+
+
+
+
+
+KMC (to count k-mers to give to GenomeScope so it can work)
+```{bash, eval = FALSE}
+
+#setting up it to be interactive for 1st test
+salloc --time=24:00:00 --mem=200Gb --ntasks=1 --cpus-per-task=6 --partition=lab-mpinsky \
+        --qos=pi-mpinsky \
+        --account=pi-mpinsky
+        
+        
+        
+module load kmc
+
+#if ti doesnt work its bc its a fasta file not fastq
+#create dedicated directory for the 100s of temporary files KMC makes 
+#shoudl do this before the above command or?
+mkdir /hb/scratch/cmdowlin/kmc_tmp 
+
+
+kmc -v -k21 -ci1 -cs10000 -m200Gb -t6 \
+        -fa /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21 /hb/scratch/cmdowlin/kmc_tmp/
+      
+
+#After counting the k-mers, you then export the k-mer count histogram. With KMC:
+kmc_tools transform /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21 histogram /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21.histo -cx10000
+
+
+```
+
+
+GenomeScope
+ quality controls 
+```{bash, eval = FALSE}
+
+#1st time only
+#conda create -n genomescope
+#conda activate genomescope
+#conda install -c conda-forge r-base r-minpack.lm r-argparse
+#Now, download GenomeScope 2.0 and enter its directory:
+#git clone https://github.com/tbenavi1/genomescope2.0.git
+#cd genomescope2.0/
+#install GenomeScope 2.0 package by running
+#Rscript install.R
+
+
+
+#open environment
+module load genomescope
+
+make a new outdir first:
+Data/genomescope
+
+# run the modeling with the R script genomescope.R, making sure that genomescope.R is in your PATH. (might need to $ /PATH/TO/genomescope.R)
+#$ genomescope.R -i histogram_file -o output_dir -k k-mer_length
+
+#input histogram_file (from KMC
+#The optional parameter -n 'name_prefix' sets the prefix for the output files.
+
+genomescope2 -i /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21.histo -o /home/cmdowlin/kelpMorph/Data/genomescope/corrected_SWCinteg001_gscope -k 21 -p 2 -n corrected_SWCinteg001_gscope
+#should report "Model converged het:0.0104 kcov:22.2 err:0.0035 model fit:0.458 len:151978519" on completion
+
+
+
+```
+
+
+
+
+
+HiFi  ASM
+assembly
+```{bash, eval = FALSE}
+
+
+module load hifiasm
+#assemble ONT reads
+hifiasm -t32 --ont -o ONT.asm ONT.read.fastq.gz
+
+^if 32 t32 then request 32 notes in interactive job too 
+#For diploid haplotype-resolved genome assembly, hifiasm can further enhance assembly contiguity by introducing scaffolding. It leverages the assemblies of the two haplotypes to scaffold each other.
+#Hifiasm can preserve more telomeres by specifying the telomere motif using the --telo-m o (usually for human genomes)
+# ^^ applicable or no?
+
+
+
+```
+
+
+quality check assembly
+QUAST
+```{bash, eval = FALSE}
+
+#just the frist time, install full version bc it includes SV detection
+./setup.py install_full
+#actually.... is the full version already installed in hummingbird?? 
+
+
+
+
+
+```
+
+
+
+
+
+
+
+
+
+
+Panagram
+compare reads and sections of interest on error corrected read 
+runs on KMC which we already did!
+analysis independent of the assembly i believe ^
+```{bash, eval = FALSE}
+
+#panagram isnt installed yet 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```
+
+
+
+
+
+
+
+
+
+
+
 
 
 
