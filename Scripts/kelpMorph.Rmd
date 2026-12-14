@@ -671,7 +671,7 @@ RagTag
 Minigraph cactus
 
 
-samtools bam > fastq, then re-indexing and checking for success
+samtools bam > fastq, then re-indexing and checking for success (samtools_index.sh)
 ```{bash, eval = FALSE}
 
 #!/bin/bash
@@ -702,35 +702,35 @@ echo "Done."
 Dorado (which runs Herro) (Last updated by Clare 11/5/26)
 Programs for read error correction
 
-dorado1 wrapper
+Wrapper dorado (wrapper-run_dorado.sh)
 ```{bash, eval = FALSE}
 #!/bin/bash
 
-# wrapper-run_dorado1.sh 
+# wrapper-run_dorado.sh 
 
 date=$(date +%m%d%Y)
 echo running on $date 
-jobname=dorado1
+jobname=dorado
 
 #define dirs:
 ### CHANGE WHEN RUNNING IN NEW DIRECTORY ### 
 homedir="/home/cmdowlin/kelpMorph" # home directory for project
 ### 
 
-indir="${homedir}/Data/Raw/SWCinteg001.bam" 
+indir="${homedir}/Data/Raw/" 
 outdir="${homedir}/Data/Dorado/"
-logfilesdir="${homedir}/Logs/dorado1" #name of directory to create and then write log files to
+logfilesdir="${homedir}/Logs/dorado" #name of directory to create and then write log files to
 
 #check if directories have been created; if not, make 
 if [ ! -d $logfilesdir ]; then mkdir $logfilesdir; fi
 if [ ! -d $outdir ]; then mkdir $outdir; fi
 
 # define slurm job details
-cpus=15 #number of CPUs to request/use per dataset
-ram_per_cpu=100G #amount of RAM to request/use per CPU CHANGE
+cpus=10 #number of CPUs to request/use per dataset
+ram=90G #amount of RAM to request
 
 # define executable a
-executable=${homedir}/Scripts/run_dorado1.sbatch #script to run 
+executable=${homedir}/Scripts/run_dorado.sbatch #script to run 
 
 #---------------------------------------------------------
 
@@ -738,15 +738,15 @@ executable=${homedir}/Scripts/run_dorado1.sbatch #script to run
 sbatch --job-name=$jobname \
 	--export=CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir \
 	--cpus-per-task=$cpus \
-	--mem-per-cpu=$ram_per_cpu \
+	--mem=$ram \
 	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
 	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
-	--time=24:00:00 \
-  --partition=lab-mpinsky \
-  --qos=pi-mpinsky \
-  --account=pi-mpinsky \
+	--time=168:00:00 \
+  --partition=elkhorn-gpu \
+  --qos=elkhorn-gpu \
+  --account=elkhorn-gpu \
+  --gres=gpu:1 \
 	$executable
-		
 
 
 echo ----------------------------------------------------------------------------------------
@@ -757,75 +757,17 @@ echo My executable is $executable
 
 
 
-
-
-
-dorado1 execuatble
-run_dorado1.sbatch
+Executable dorado (run_dorado.sbatch)
 ```{bash, eval = FALSE}
 
-#setting up it to be interactive for 1st test
-salloc --time=24:00:00 --mem=150Gb --ntasks=1 --cpus-per-task=15 --partition=lab-mpinsky \
-        --qos=pi-mpinsky \
-        --account=pi-mpinsky
-        
-
-
+#!/bin/bash
 #load dorado
 module load dorado/0.9.1
 
 #correct reads
-dorado correct /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq --to-paf > /home/cmdowlin/kelpMorph/Data/Dorado/overlaps_SWCinteg001.paf
+dorado correct /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq > /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta
 
 echo "Done."
-```
-
-dorado2 execuatble
-```{bash, eval = FALSE}
-
-#setting up it to be interactive for 1st test
-salloc --time=24:00:00 --mem=100Gb --ntasks=1 --cpus-per-task=2 --partition=elkhorn-gpu \
-        --qos=elkhorn-gpu \
-        --account=elkhorn-gpu \
-        --gres=gpu:1
-
-
-#load dorado
-module load dorado/0.9.1
-
-#correct reads
-dorado correct /home/cmdowlin/kelpMorph/Data/Raw/SWCinteg001.fastq --from-paf /home/cmdowlin/kelpMorph/Data/Dorado/overlaps_SWCinteg001.paf > /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta
-
-
-```
-
-
-
-dorado combined warpper and executable
-```{bash, eval = FALSE}
-
-
-
-
-#submit job to cluster
-sbatch --job-name=$jobname \
-	--export=CPUS=$cpus,INDIR=$indir,OUTDIR=$outdir,LOGFILESDIR=$logfilesdir \
-	--cpus-per-task=$cpus \
-	--mem-per-cpu=$ram_per_cpu \
-	--output=$logfilesdir/${jobname}_${date}_%A-%a.out \
-	--error=$logfilesdir/${jobname}_${date}_%A-%a.err \
-	--time=168:00:00 \
-  --partition=elkhorn-gpu \
-  --qos=elkhorn-gpu \
-  --account=elkhorn-gpu \
-  --gres=gpu:1
-	$executable
-
-
-
-
-
-
 ```
 
 
