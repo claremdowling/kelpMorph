@@ -664,6 +664,7 @@ samtools to bam>fastq
 Dorado (containing Herro)
 KMC to count k-mers
 Genomescope
+
 HiFi ASM-ONT
 panagram
 MurcuryFK, QUAST
@@ -727,7 +728,7 @@ if [ ! -d $outdir ]; then mkdir $outdir; fi
 
 # define slurm job details
 cpus=10 #number of CPUs to request/use per dataset
-ram=90G #amount of RAM to request
+ram=400G #amount of RAM to request
 
 # define executable a
 executable=${homedir}/Scripts/run_dorado.sbatch #script to run 
@@ -778,7 +779,7 @@ KMC (to count k-mers to give to GenomeScope so it can work)
 ```{bash, eval = FALSE}
 
 #setting up it to be interactive for 1st test
-salloc --time=24:00:00 --mem=200Gb --ntasks=1 --cpus-per-task=6 --partition=lab-mpinsky \
+salloc --time=24:00:00 --mem=400Gb --ntasks=1 --cpus-per-task=6 --partition=lab-mpinsky \
         --qos=pi-mpinsky \
         --account=pi-mpinsky
         
@@ -789,11 +790,11 @@ module load kmc
 #if ti doesnt work its bc its a fasta file not fastq
 #create dedicated directory for the 100s of temporary files KMC makes 
 #shoudl do this before the above command or?
-mkdir /hb/scratch/cmdowlin/kmc_tmp 
+mkdir -p /tmp/cmdowlin/kmc_tmp
 
 
-kmc -v -k21 -ci1 -cs10000 -m200Gb -t6 \
-        -fa /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21 /hb/scratch/cmdowlin/kmc_tmp/
+kmc -v -k21 -ci1 -cs10000 -m400Gb -t6 \
+        -fa /home/cmdowlin/kelpMorph/Data/Dorado/corrected_SWCinteg001.fasta /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21 /tmp/cmdowlin/kmc_tmp
       
 
 #After counting the k-mers, you then export the k-mer count histogram. With KMC:
@@ -807,31 +808,20 @@ GenomeScope
  quality controls 
 ```{bash, eval = FALSE}
 
-#1st time only
-#conda create -n genomescope
-#conda activate genomescope
-#conda install -c conda-forge r-base r-minpack.lm r-argparse
-#Now, download GenomeScope 2.0 and enter its directory:
-#git clone https://github.com/tbenavi1/genomescope2.0.git
-#cd genomescope2.0/
-#install GenomeScope 2.0 package by running
-#Rscript install.R
-
 
 
 #open environment
 module load genomescope
 
-make a new outdir first:
-Data/genomescope
+#make a new outdir first:
+#mkdir Genomescope
 
-# run the modeling with the R script genomescope.R, making sure that genomescope.R is in your PATH. (might need to $ /PATH/TO/genomescope.R)
 #$ genomescope.R -i histogram_file -o output_dir -k k-mer_length
 
-#input histogram_file (from KMC
-#The optional parameter -n 'name_prefix' sets the prefix for the output files.
+#input histogram_file from KMC
 
-genomescope2 -i /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21.histo -o /home/cmdowlin/kelpMorph/Data/genomescope/corrected_SWCinteg001_gscope -k 21 -p 2 -n corrected_SWCinteg001_gscope
+genomescope2 -i /home/cmdowlin/kelpMorph/Data/KMC/corrected_SWCinteg001_k21.histo -o /home/cmdowlin/kelpMorph/Data/Genomescope/corrected_SWCinteg001_gscope -k 21 -p 2 -n corrected_SWCinteg001_gscope
+
 #should report "Model converged het:0.0104 kcov:22.2 err:0.0035 model fit:0.458 len:151978519" on completion
 
 
@@ -849,9 +839,11 @@ assembly
 
 module load hifiasm
 #assemble ONT reads
-hifiasm -t32 --ont -o ONT.asm ONT.read.fastq.gz
+hifiasm -t64 --ont -o ONT.asm \
+ONT.read.fastq.gz
 
-^if 32 t32 then request 32 notes in interactive job too 
+
+^if 64 t64 then request 64 notes in interactive job too 
 #For diploid haplotype-resolved genome assembly, hifiasm can further enhance assembly contiguity by introducing scaffolding. It leverages the assemblies of the two haplotypes to scaffold each other.
 #Hifiasm can preserve more telomeres by specifying the telomere motif using the --telo-m o (usually for human genomes)
 # ^^ applicable or no?
@@ -891,6 +883,7 @@ analysis independent of the assembly i believe ^
 ```{bash, eval = FALSE}
 
 #panagram isnt installed yet 
+#fuck
 
 
 
